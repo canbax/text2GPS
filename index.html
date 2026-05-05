@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>text2GPS</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .card {
+      background: #1a1d27;
+      border: 1px solid #2d3148;
+      border-radius: 16px;
+      padding: 40px;
+      width: 100%;
+      max-width: 560px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+    }
+
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      margin-bottom: 6px;
+      color: #f8fafc;
+    }
+
+    .subtitle {
+      font-size: 0.875rem;
+      color: #64748b;
+      margin-bottom: 28px;
+    }
+
+    .detected-place {
+      margin-top: 10px;
+      font-size: 0.82rem;
+      color: #64748b;
+      line-height: 1.6;
+      display: none;
+    }
+
+    .detected-place.visible { display: block; }
+
+    .detected-place .dp-label {
+      color: #475569;
+      margin-right: 4px;
+    }
+
+    .dp-text mark {
+      background: rgba(99, 102, 241, 0.25);
+      color: #c7d2fe;
+      border-radius: 4px;
+      padding: 1px 4px;
+      font-weight: 600;
+      font-style: normal;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      background: #0f1117;
+      border: 1px solid #2d3148;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 0.95rem;
+      color: #e2e8f0;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="text"]::placeholder { color: #475569; }
+
+    input[type="text"]:focus {
+      border-color: #6366f1;
+    }
+
+    button {
+      background: #6366f1;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 20px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.2s, transform 0.1s;
+    }
+
+    button:hover { background: #4f52d6; }
+    button:active { transform: scale(0.97); }
+    button:disabled { background: #374151; color: #6b7280; cursor: not-allowed; }
+
+    .result {
+      margin-top: 24px;
+      display: none;
+    }
+
+    .result.visible { display: block; }
+
+    .result-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #475569;
+      margin-bottom: 10px;
+    }
+
+    .place-name {
+      font-size: 0.95rem;
+      color: #94a3b8;
+      margin-bottom: 16px;
+      word-break: break-word;
+    }
+
+    .coords-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .coord-box {
+      background: #0f1117;
+      border: 1px solid #2d3148;
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+
+    .coord-box .key {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #475569;
+      margin-bottom: 4px;
+    }
+
+    .coord-box .value {
+      font-size: 1.1rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: #a5b4fc;
+    }
+
+    .copy-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .copy-btn {
+      flex: 1;
+      background: #1e2235;
+      border: 1px solid #2d3148;
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: #94a3b8;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    .copy-btn:hover { background: #2d3148; color: #e2e8f0; }
+    .copy-btn.copied { color: #4ade80; border-color: #166534; }
+
+    .maps-link {
+      display: block;
+      margin-top: 12px;
+      text-align: center;
+      font-size: 0.82rem;
+      color: #6366f1;
+      text-decoration: none;
+      padding: 8px;
+      border-radius: 8px;
+      transition: background 0.2s;
+    }
+
+    .maps-link:hover { background: #1e2235; }
+
+    .error-msg {
+      margin-top: 20px;
+      padding: 12px 16px;
+      background: #2d1515;
+      border: 1px solid #7f1d1d;
+      border-radius: 10px;
+      color: #fca5a5;
+      font-size: 0.875rem;
+      display: none;
+    }
+
+    .error-msg.visible { display: block; }
+
+    .spinner {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>text2GPS</h1>
+    <p class="subtitle">Enter any place — city, hotel, landmark — to get its coordinates.</p>
+
+    <div class="input-row">
+      <input
+        type="text"
+        id="placeInput"
+        placeholder="e.g. OREA Hotel Angelo Praha"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <button id="searchBtn" onclick="lookupPlace()">Search</button>
+    </div>
+
+    <div class="detected-place" id="detectedPlace">
+      <span class="dp-label">Searching for:</span><span class="dp-text" id="detectedText"></span>
+    </div>
+
+    <div class="error-msg" id="errorMsg"></div>
+
+    <div class="result" id="result">
+      <div class="result-label">Result</div>
+      <div class="place-name" id="placeName"></div>
+      <div class="coords-grid">
+        <div class="coord-box">
+          <div class="key">Latitude</div>
+          <div class="value" id="latVal">—</div>
+        </div>
+        <div class="coord-box">
+          <div class="key">Longitude</div>
+          <div class="value" id="lonVal">—</div>
+        </div>
+      </div>
+      <div class="copy-row">
+        <button class="copy-btn" id="copyDecBtn" onclick="copyFormat('decimal')">Copy decimal</button>
+        <button class="copy-btn" id="copyDMSBtn" onclick="copyFormat('dms')">Copy DMS</button>
+        <button class="copy-btn" id="copyPairBtn" onclick="copyFormat('pair')">Copy lat, lon</button>
+      </div>
+      <a class="maps-link" id="mapsLink" href="#" target="_blank" rel="noopener noreferrer">
+        Open in OpenStreetMap ↗
+      </a>
+    </div>
+  </div>
+
+  <script>
+    let currentLat = null;
+    let currentLon = null;
+
+    const input = document.getElementById('placeInput');
+    const searchBtn = document.getElementById('searchBtn');
+    const resultEl = document.getElementById('result');
+    const errorEl = document.getElementById('errorMsg');
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') lookupPlace();
+    });
+
+    // --- Natural language place extractor ---
+    function extractPlace(text) {
+      const patterns = [
+        // "staying/living/working/visiting/arriving/heading/going at/in/to/near PLACE"
+        /\b(?:staying|living|working|visiting|located|based|arriving|heading|going|travelling|traveling|flying|driving|walking|near|around)\s+(?:at|in|to|near|around|towards?)\s+(.+)/i,
+        // "I'm / we're at/in/near PLACE"
+        /\b(?:i(?:'m| am)|we(?:'re| are))\s+(?:at|in|near|around)\s+(.+)/i,
+        // "find/search/locate/where is/what is PLACE"
+        /\b(?:find|search|locate|show|look\s*up|where\s+is|what\s+is)\s+(?:the\s+)?(.+)/i,
+        // "directions/route/navigate to PLACE"
+        /\b(?:directions?|route|way|navigate|navigation)\s+(?:to|for)\s+(.+)/i,
+        // "GPS / coordinates of/for PLACE"
+        /\b(?:gps|coordinates?|coords?|location)\s+(?:of|for)\s+(.+)/i,
+        // "take me to PLACE" / "go to PLACE"
+        /\b(?:take\s+me\s+to|get\s+me\s+to|go\s+to|travel\s+to|fly\s+to|drive\s+to)\s+(.+)/i,
+        // "I want to go/travel to PLACE"
+        /\b(?:want|need|planning|plan)\s+to\s+(?:go|travel|fly|drive|visit|get)\s+(?:to\s+)?(.+)/i,
+        // "at / in / near / around PLACE" (standalone prep)
+        /^(?:at|in|near|around|to)\s+(.+)/i,
+      ];
+
+      for (const pattern of patterns) {
+        const match = text.match(pattern);
+        if (match) {
+          return match[1].trim().replace(/[?.!,;]+$/, '');
+        }
+      }
+      return null;
+    }
+
+    function highlightInText(original, extracted) {
+      // Escape special regex chars in extracted string
+      const escaped = extracted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return original.replace(
+        new RegExp(`(${escaped})`, 'i'),
+        '<mark>$1</mark>'
+      );
+    }
+
+    async function lookupPlace() {
+      const raw = input.value.trim();
+      if (!raw) return;
+
+      const extracted = extractPlace(raw);
+      const query = extracted || raw;
+
+      // Show detected-place chip
+      const detectedEl = document.getElementById('detectedPlace');
+      const detectedTextEl = document.getElementById('detectedText');
+      if (extracted) {
+        detectedTextEl.innerHTML = ' ' + highlightInText(raw, extracted);
+        detectedEl.classList.add('visible');
+      } else {
+        detectedEl.classList.remove('visible');
+      }
+
+      setLoading(true);
+      hideResult();
+      hideError();
+
+      try {
+        const url = new URL('https://nominatim.openstreetmap.org/search');
+        url.searchParams.set('q', query);  // query is already extracted place or raw input
+        url.searchParams.set('format', 'json');
+        url.searchParams.set('limit', '1');
+        url.searchParams.set('addressdetails', '1');
+
+        const res = await fetch(url.toString(), {
+          headers: { 'Accept-Language': 'en' }
+        });
+
+        if (!res.ok) throw new Error(`Request failed: ${res.status}`);
+
+        const data = await res.json();
+
+        if (!data || data.length === 0) {
+          showError(`No results found for "${query}". Try a more specific name or add a city/country.`);
+          return;
+        }
+
+        const place = data[0];
+        currentLat = parseFloat(place.lat);
+        currentLon = parseFloat(place.lon);
+
+        document.getElementById('placeName').textContent = place.display_name;
+        document.getElementById('latVal').textContent = currentLat.toFixed(6);
+        document.getElementById('lonVal').textContent = currentLon.toFixed(6);
+        document.getElementById('mapsLink').href =
+          `https://www.openstreetmap.org/?mlat=${currentLat}&mlon=${currentLon}&zoom=16`;
+
+        showResult();
+      } catch (err) {
+        showError('Could not fetch coordinates. Check your internet connection and try again.');
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    function toDMS(decimal, isLat) {
+      const abs = Math.abs(decimal);
+      const deg = Math.floor(abs);
+      const minFull = (abs - deg) * 60;
+      const min = Math.floor(minFull);
+      const sec = ((minFull - min) * 60).toFixed(2);
+      const dir = isLat ? (decimal >= 0 ? 'N' : 'S') : (decimal >= 0 ? 'E' : 'W');
+      return `${deg}° ${min}' ${sec}" ${dir}`;
+    }
+
+    async function copyFormat(fmt) {
+      if (currentLat === null) return;
+
+      let text = '';
+      if (fmt === 'decimal') {
+        text = `${currentLat.toFixed(6)}, ${currentLon.toFixed(6)}`;
+      } else if (fmt === 'dms') {
+        text = `${toDMS(currentLat, true)}, ${toDMS(currentLon, false)}`;
+      } else if (fmt === 'pair') {
+        text = `${currentLat}, ${currentLon}`;
+      }
+
+      try {
+        await navigator.clipboard.writeText(text);
+        const btnId = fmt === 'decimal' ? 'copyDecBtn' : fmt === 'dms' ? 'copyDMSBtn' : 'copyPairBtn';
+        const btn = document.getElementById(btnId);
+        const original = btn.textContent;
+        btn.textContent = 'Copied!';
+        btn.classList.add('copied');
+        setTimeout(() => {
+          btn.textContent = original;
+          btn.classList.remove('copied');
+        }, 1800);
+      } catch {
+        // Clipboard not available
+      }
+    }
+
+    function setLoading(on) {
+      searchBtn.disabled = on;
+      searchBtn.innerHTML = on
+        ? '<span class="spinner"></span>Searching…'
+        : 'Search';
+    }
+
+    function showResult() { resultEl.classList.add('visible'); }
+    function hideResult() { resultEl.classList.remove('visible'); }
+    function showError(msg) { errorEl.textContent = msg; errorEl.classList.add('visible'); }
+    function hideError() { errorEl.classList.remove('visible'); }
+    function hideDetected() {
+      document.getElementById('detectedPlace').classList.remove('visible');
+    }
+  </script>
+</body>
+</html>
